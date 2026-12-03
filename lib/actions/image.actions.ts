@@ -99,7 +99,7 @@ export async function getAllImages1({ limit = 9, page = 1, searchQuery = '', aut
         publicId: {
           $in: resourceIds
         },
-         auhor:  authorId
+         author:  authorId
         }
       }
     
@@ -139,9 +139,7 @@ export async function getAllImages({
     const skipAmount = (Number(page) - 1) * limit;
 
     // Build the base query – always filter by the current user
-    let query: any = {
-      author: authorId,
-    };
+    let query= {};
 
     // Fuzzy title search (handles misspellings, partial matches, different word order)
     if (searchQuery && searchQuery.trim() !== "") {
@@ -172,7 +170,7 @@ export async function getAllImages({
       .limit(limit);
 
     const totalImages = await Image.find(query).countDocuments();
-    const savedImages = await Image.find({ author: authorId }).countDocuments();
+    const savedImages = await Image.find().countDocuments();
 
     return {
       data: JSON.parse(JSON.stringify(images)),
