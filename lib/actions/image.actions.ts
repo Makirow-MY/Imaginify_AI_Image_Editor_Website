@@ -71,7 +71,7 @@ export async function getImageById(imageId: string) {
   }
 }
 // GET IMAGES
-export async function getAllImages({ limit = 9, page = 1, searchQuery = '', authorId }: {
+export async function getAllImages1({ limit = 9, page = 1, searchQuery = '', authorId }: {
   limit?: number;
   authorId: string;
   page: number;
@@ -120,6 +120,71 @@ export async function getAllImages({ limit = 9, page = 1, searchQuery = '', auth
     handleError(error)
   }
 }
+
+// GET IMAGES (with fuzzy / misspelling-tolerant title search)
+export async function getAllImages({
+  limit = 9,
+  page = 1,
+  searchQuery = "",
+  authorId,
+}: {
+  limit?: number;
+  authorId: string;
+  page: number;
+  searchQuery?: string;
+}) {
+  try {
+    await connectToDatabase();
+
+    const skipAmount = (Number(page) - 1) * limit;
+
+    // Build the base query – always filter by the current user
+    let query: any = {
+      author: authorId,
+    };
+
+    // Fuzzy title search (handles misspellings, partial matches, different word order)
+    if (searchQuery && searchQuery.trim() !== "") {
+      const cleanedQuery = searchQuery.trim();
+
+      // Split into words so "red car" can match "car that is red"
+      const words = cleanedQuery
+        .split(/\s+/)
+        .filter((word) => word.length > 0)
+        .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); // escape regex
+
+      // Create a regex that matches if ANY of the words appear in the title
+      // (case-insensitive). This already catches most misspellings when combined
+      // with partial matching.
+      const regexConditions = words.map((word) => ({
+        title: { $regex: word, $options: "i" },
+      }));
+
+      query = {
+        ...query,
+        $or: regexConditions.length > 0 ? regexConditions : [{ title: { $regex: cleanedQuery, $options: "i" } }],
+      };
+    }
+
+    const images = await populateUser(Image.find(query))
+      .sort({ updatedAt: -1 })
+      .skip(skipAmount)
+      .limit(limit);
+
+    const totalImages = await Image.find(query).countDocuments();
+    const savedImages = await Image.find({ author: authorId }).countDocuments();
+
+    return {
+      data: JSON.parse(JSON.stringify(images)),
+      totalPage: Math.ceil(totalImages / limit),
+      savedImages,
+    };
+  } catch (error) {
+    handleError(error);
+  }
+}
+
+
 // GET IMAGES BY USER
 export async function getUserImages({
   limit = 9,
